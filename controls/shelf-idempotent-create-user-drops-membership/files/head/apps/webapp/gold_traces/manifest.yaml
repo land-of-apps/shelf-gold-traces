@@ -1,0 +1,127 @@
+# Gold-traces manifest — gold_traces/manifest.yaml (managed by the appmap-gold-traces skill).
+#
+# One file describes the whole gold set for this package: HOW to record
+# (commands) and WHAT to record (entries). Paths are NOT configured — they are
+# derived from the layout: the record/appmap commands run from this file's
+# parent directory (apps/webapp), and recordings are read from where the
+# nearest-ancestor appmap.yml puts them (apps/webapp/tmp/appmap).
+#
+# Standard YAML (read with js-yaml): comments anywhere, flow lists, anchors all
+# work. Quote a value that starts with a special character or contains ": ".
+
+schema_version: 2
+
+commands:
+  # Vitest, launched through appmap-node (a webapp devDependency). The engine
+  # builds `npx appmap-node npx vitest run <files> -t <names>` from this.
+  framework: vitest
+
+  # One test file at a time. The database-backed files share fixtures (the
+  # msw user id) and the recorder opens one process recording per worker under
+  # a timestamp name, so parallel workers collided on both. Sequential files
+  # record the same set in about 30 seconds.
+  args: --no-file-parallelism
+
+  # Extra environment variables for the record command.
+  record_env:
+    APPMAP_DISPLAY_PARAMS: "true"
+    # The database-backed tests (*.db.test.ts) need a PostgreSQL database with
+    # the Prisma migrations applied. This is the local cluster the baselines
+    # were recorded against; run `prisma migrate deploy` against it first.
+    TEST_DATABASE_URL: "postgres://postgres@127.0.0.1:54329/shelf_test"
+    # Route the database client through Prisma's pg driver adapter while
+    # recording, so the recorder captures each SQL statement synchronously at
+    # the driver, in the position it was issued. Without it the recorder reads
+    # Prisma's asynchronous query log, whose events landed one or two events
+    # away from the call from one run to the next and made baselines drift with
+    # no code change. See packages/database/src/client.ts.
+    DATABASE_DRIVER_ADAPTER: "pg"
+
+  # The AppMap CLI the engine runs. Left UNSET so it auto-discovers
+  # ~/.appmap/bin/appmap, otherwise `appmap` on PATH.
+  # appmap_cli: appmap
+
+# The curated recordings that form the behavior baseline. Each entry:
+#   feature      functional area name (used to group entries)
+#   test_file    the test file, relative to this file's parent dir (where the
+#                record command runs)
+#   test_name    the test title (matched as a vitest -t regex)
+#   appmap_path  recording path relative to the project's appmap_dir — get it
+#                from the engine's `discover` command; don't guess it
+#   summary      short human context for what the trace demonstrates
+entries:
+  - feature: user-signup
+    test_file: app/modules/user/create-user.db.test.ts
+    test_name: signing up creates the account, its personal workspace and the owner membership in one transaction
+    appmap_path: vitest/signing_up_creates_the_account,_its_personal_workspace_and_the_owner_membership_in_one_transaction.appmap.json
+    summary: createUser for a self-serve sign up, against PostgreSQL. One transaction inserts the User, connects the USER role, creates the personal organization with its categories, team member and asset index settings, inserts the OWNER membership, then commits.
+  - feature: user-signup
+    test_file: app/modules/user/create-user.db.test.ts
+    test_name: signing up twice for the same account is refused and writes nothing new
+    appmap_path: vitest/signing_up_twice_for_the_same_account_is_refused_and_writes_nothing_new.appmap.json
+    summary: The negative twin of the entry above. A second createUser for an account that already exists. The INSERT fails on the unique id, the transaction rolls back, and the caller gets the "We had trouble while creating your account" error. Kept for the refused branch inside createUser.
+  - feature: invite-acceptance
+    test_file: app/modules/invite/accept-invite.db.test.ts
+    test_name: accepting an invitation as a brand-new person creates the account, the membership and links the team member
+    appmap_path: vitest/accepting_an_invitation_as_a_brand-new_person_creates_the_account,_the_membership_and_links_the_team_member.appmap.json
+    summary: updateInviteStatus(ACCEPTED) for an email with no account. Creates the Supabase auth account (msw), runs createUser with the inviting organization and its roles, creates the asset index settings, links the team member, marks the invite accepted.
+  - feature: invite-acceptance
+    test_file: app/modules/invite/accept-invite.db.test.ts
+    test_name: accepting an invitation with an account that already exists attaches it to the workspace without creating another auth account
+    appmap_path: vitest/accepting_an_invitation_with_an_account_that_already_exists_attaches_it_to_the_workspace_without_creating_another_auth_account.appmap.json
+    summary: The other branch of createUserOrAttachOrg. The email already has an account, so no auth account is created and no createUser runs. Only the membership upsert and the asset index settings are written.
+  - feature: invite-acceptance
+    test_file: app/modules/invite/accept-invite.db.test.ts
+    test_name: an invitation that was already accepted is refused
+    appmap_path: vitest/an_invitation_that_was_already_accepted_is_refused.appmap.json
+    summary: Negative twin. updateInviteStatus on an invite that is not PENDING stops at the status check with "Invite already accepted" and creates nothing.
+  - feature: sign-in
+    test_file: test/routes-tests/login.db.test.ts
+    test_name: signing in with the right password opens a session and lands in the personal workspace
+    appmap_path: vitest/signing_in_with_the_right_password_opens_a_session_and_lands_in_the_personal_workspace.appmap.json
+    summary: The login route action. signInWithEmail asks the provider (GoTrueClient.signInWithPassword, answered by msw), getSelectedOrganization reads the memberships from PostgreSQL, the session is set and the response redirects to /assets with the selected organization cookie.
+  - feature: sign-in
+    test_file: test/routes-tests/login.db.test.ts
+    test_name: signing in with the wrong password is refused and opens no session
+    appmap_path: vitest/signing_in_with_the_wrong_password_is_refused_and_opens_no_session.appmap.json
+    summary: Negative twin. The provider refuses the password, signInWithEmail throws, the action returns an error response and never sets a session or reads the database.
+  - feature: session-gate
+    test_file: server/protect.test.ts
+    test_name: a request for a protected page without a session is redirected to the login page
+    appmap_path: vitest/a_request_for_a_protected_page_without_a_session_is_redirected_to_the_login_page.appmap.json
+    summary: The protect() middleware in front of every route. A request for a protected path with no session cookie is redirected to /login before any lookup runs. Small by nature (six events) and kept as the refused branch of the gate.
+  - feature: authorization
+    test_file: app/utils/require-permission.db.test.ts
+    test_name: the workspace owner may manage team members
+    appmap_path: vitest/the_workspace_owner_may_manage_team_members.appmap.json
+    summary: requirePermission for an OWNER. Reads the memberships from PostgreSQL, resolves the current organization, and validatePermission allows teamMember.create.
+  - feature: authorization
+    test_file: app/utils/require-permission.db.test.ts
+    test_name: a base member is refused when they try to manage team members
+    appmap_path: vitest/a_base_member_is_refused_when_they_try_to_manage_team_members.appmap.json
+    summary: Negative twin. The same gate for a BASE member ends in validatePermission throwing the 403 "You have no permission to perform this action".
+  - feature: user-signup
+    test_file: app/modules/user/create-user-idempotency.db.test.ts
+    test_name: creating an account a second time for an id invited to a workspace returns it as a member of that workspace
+    appmap_path: vitest/creating_an_account_a_second_time_for_an_id_invited_to_a_workspace_returns_it_as_a_member_of_that_workspace.appmap.json
+    summary: Added for the idempotent createUser change. A repeated createUser for an existing id that carries an inviting workspace. Meant to return the existing account as a member of that workspace. Marked it.fails, so the recording shows what the code does today. Runs no code object the duplicate refusal entry does not, which is the point, the new branch is not reached.
+  - feature: invite-acceptance
+    test_file: app/modules/invite/accept-invite-existing-auth.db.test.ts
+    test_name: accepting an invitation when the auth account already exists under another email makes that account a member of the workspace
+    appmap_path: vitest/accepting_an_invitation_when_the_auth_account_already_exists_under_another_email_makes_that_account_a_member_of_the_workspace.appmap.json
+    summary: Added for the idempotent createUser change. The situation the change describes, a prior partial signup whose auth id collides with an existing account under another email, driven through invitation acceptance. Marked it.fails, the recording shows the invitation failing at the rolled back transaction.
+  - feature: sign-up-route
+    test_file: test/routes-tests/join.db.test.ts
+    test_name: a valid sign up asks the provider for an account and moves on to the one-time code step
+    appmap_path: vitest/a_valid_sign_up_asks_the_provider_for_an_account_and_moves_on_to_the_one-time_code_step.appmap.json
+    summary: Added because the change edits the join route and no trace ran it. The form is validated, the email is looked up in PostgreSQL, the provider's sign up endpoint is asked (msw), and the response redirects to the one-time code step.
+  - feature: sign-up-route
+    test_file: test/routes-tests/join.db.test.ts
+    test_name: signing up with an email that already has an account is refused and the provider is not asked
+    appmap_path: vitest/signing_up_with_an_email_that_already_has_an_account_is_refused_and_the_provider_is_not_asked.appmap.json
+    summary: Negative twin at the route. The email lookup finds an account and the action answers 409 without asking the provider.
+  - feature: sign-up-route
+    test_file: test/routes-tests/join.db.test.ts
+    test_name: signing up with a password longer than 72 characters is refused before the provider is asked
+    appmap_path: vitest/signing_up_with_a_password_longer_than_72_characters_is_refused_before_the_provider_is_asked.appmap.json
+    summary: Added for the password length change. A 73 character password is refused by the form schema with a 400 before any lookup or provider call. On the base revision the same password passes validation and reaches the provider, so the test is marked it.fails there.

@@ -1,0 +1,74 @@
+# AppMap recording config for the Shelf webapp (see the appmap-config skill).
+# Recordings land under apps/webapp/tmp/appmap/<framework>/ and are gitignored.
+name: shelf-webapp
+language: javascript
+appmap_dir: tmp/appmap
+# How long (ms) the recorder keeps a test's events buffered so that a call made
+# after an await is placed under the function that awaited it. The default is
+# 3000, measured from the start of the recording on the wall clock. A slow run
+# passed it mid test, the buffer was flushed early, and the rest of the events
+# streamed in raw order, so the same test came out nested in one run and flat
+# in the next. Set far above any run length so every trace is ordered the same.
+async_tracking_timeout: 600000
+packages:
+  # The application: routes, modules (business logic), utils. Recorded in full.
+  - path: app
+    exclude:
+      # Test files live next to the code under app/. Helpers defined inside
+      # them (fixture setup and cleanup) are scaffolding, not application
+      # behavior, so they are left out of the trace. The Prisma calls and
+      # SQL they issue are still captured by the built-in hooks.
+      - .test.ts
+    # Labels name the decisions a review reads a trace by. They are applied
+    # here rather than as `// @label` comments because vitest hands the
+    # recorder code that esbuild has already stripped of comments.
+    functions:
+      # Who is let in: the sign in provider is asked for a session.
+      - names: [signInWithEmail, verifyOtpAndSignin, validateSession]
+        labels: [security.authentication]
+      # What a signed in person may do in the current workspace.
+      - names: [requirePermission, requireUserWithPermission, validatePermission, checkUserAndInviteMatch]
+        labels: [security.authorization]
+      # The one function every new account passes through.
+      - names: [createUser]
+        labels: [user.signup]
+      # The function that makes someone a member of a workspace.
+      - names: [createUserOrgAssociation]
+        labels: [org.membership.grant]
+      # Accepting a workspace invitation.
+      - names: [updateInviteStatus]
+        labels: [invite.accept]
+  # The Hono server layer: session middleware, the protect() gate that refuses
+  # requests without a session, rate limits. Recorded in full: this is where a
+  # request is admitted or turned away.
+  - path: server
+    exclude:
+      - .test.ts
+    functions:
+      # The gate that turns away a request with no session.
+      - names: [protect]
+        labels: [security.authentication]
+  # The sign in provider's client. Every sign in, sign up and invite acceptance
+  # ends in a call on GoTrueClient (signInWithPassword, verifyOtp, admin
+  # createUser), and the provider's HTTP call itself is answered by the msw
+  # mocks before Node's HTTP layer sees it, so this is the only place the
+  # provider decision appears in a trace. Shallow: the first call in only.
+  - module: "@supabase/auth-js"
+    shallow: true
+    exclude:
+      # Client bookkeeping that runs around every call and decides nothing.
+      - initialize
+      - onAuthStateChange
+      - _debug
+      - _acquireLock
+      - _isValidSession
+      - _handleVisibilityChange
+      - _saveSession
+      - _notifyAllSubscribers
+      - _returnResult
+      - _useSession
+      - _getSessionFromUrl
+      - _recoverAndRefresh
+      - _removeSession
+      - _initialize
+      - _emitInitialSession

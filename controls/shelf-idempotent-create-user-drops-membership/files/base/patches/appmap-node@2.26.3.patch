@@ -1,0 +1,59 @@
+diff --git a/dist/hooks/pg.js b/dist/hooks/pg.js
+index 8a84fb4d22c777e3247ec0804372cc21500acb9f..8e29e1cf2628db5ecb4b6b497a880e30f0938589 100644
+--- a/dist/hooks/pg.js
++++ b/dist/hooks/pg.js
+@@ -3,7 +3,15 @@ Object.defineProperty(exports, "__esModule", { value: true });
+ exports.default = pgHook;
+ const recorder_1 = require("../recorder");
+ const getTime_1 = require("../util/getTime");
++const patchedClients = new WeakSet();
+ function pgHook(mod) {
++    // The module can pass through this hook once per require() of "pg" (for
++    // example when a driver adapter and the application both load it). Without
++    // this guard Client.prototype.query was wrapped once per pass and every
++    // statement was recorded as many times.
++    if (patchedClients.has(mod.Client.prototype))
++        return mod;
++    patchedClients.add(mod.Client.prototype);
+     // eslint-disable-next-line @typescript-eslint/unbound-method
+     mod.Client.prototype.query = createQueryProxy(mod.Client.prototype.query);
+     // No need to proxy Pool.query because it calls Client.query internally
+diff --git a/dist/hooks/prisma.js b/dist/hooks/prisma.js
+index a68ca1b758bea87f9b3d9bece116c5a5d091329b..dbb200c4755c4bbcce3c3b47790c931798e8d15a 100644
+--- a/dist/hooks/prisma.js
++++ b/dist/hooks/prisma.js
+@@ -42,7 +42,14 @@ function prismaHook(mod, id) {
+             //   const client = new BP();
+             // Without this check attachSqlHook will be called twice for the new
+             // client object in this example.
+-            if (!sqlHookAttachedPrismaClientInstances.has(result)) {
++            // When the client was built with a driver adapter (Prisma 5.4+), every
++            // statement goes through the driver package (for example "pg"), where
++            // the driver hook records it synchronously, inside the call that
++            // issued it. The query log listened to below fires asynchronously and
++            // would record each statement a second time at a position that varies
++            // from run to run, so it is skipped for adapter clients.
++            const usesDriverAdapter = typeof argArray[0] === "object" && argArray[0] !== null && "adapter" in argArray[0] && argArray[0].adapter;
++            if (!usesDriverAdapter && !sqlHookAttachedPrismaClientInstances.has(result)) {
+                 sqlHookAttachedPrismaClientInstances.add(result);
+                 attachSqlHook(result);
+             }
+@@ -123,10 +130,16 @@ function createPrismaClientMethodProxy(prismaClientMethod, moduleId) {
+                 try {
+                     const result = target.apply(thisArg, argArray);
+                     (0, node_assert_1.default)((0, types_1.isPromise)(result));
+-                    void result.finally(() => {
++                    // Settle the recorded call whether the query resolved or rejected.
++                    // `result.finally(cb)` would return a promise that rejects along with a
++                    // failed query, and nothing awaits it, so a Prisma error (for example a
++                    // P2002 unique violation) surfaced as an unhandled rejection in the
++                    // test runner even though the application caught the error.
++                    const settle = () => {
+                         queryMethodContext = undefined;
+                         recordings.forEach((recording, idx) => recording.functionReturn(calls[idx].id, result, startTime));
+-                    });
++                    };
++                    result.then(settle, settle);
+                     return result;
+                 }
+                 catch (exn) {
