@@ -1,0 +1,60 @@
+{
+ "title": "Creating the same invited account twice (HEAD 25afcc4ae)",
+ "subtitle": "The repeat returns the account without the workspace membership.",
+ "pageTitle": "Creating the same invited account twice ",
+ "setup": false,
+ "notes": [
+  {
+   "kind": "ok",
+   "lines": [
+    "First attempt: membership written"
+   ],
+   "after": "createUserOrgAssociation#1"
+  },
+  {
+   "kind": "error",
+   "lines": [
+    "Repeat: account returned, no membership"
+   ],
+   "after": "findUnique#1"
+  }
+ ],
+ "hide": [
+  "captureServerEvent",
+  "captureServerEvent#1",
+  "create#1",
+  "deleteMany",
+  "deleteMany#1",
+  "deleteMany#2",
+  "findUnique#2",
+  "getPostHogClient",
+  "getPostHogClient#1",
+  "sql:BEGIN",
+  "sql:COMMIT",
+  "sql:DELETE FROM \"public\".\"Organization\" WHERE \"public\".\"Organization\".\"userId\" IN ($?)",
+  "sql:DELETE FROM \"public\".\"User\" WHERE \"public\".\"User\".\"id\" IN ($?)",
+  "sql:INSERT INTO \"public\".\"AssetIndexSettings\" (\"id\",\"userId\",\"organizationId\",\"mode\",\"columns\",\"freezeColumn\",\"showAssetImage\",\"createdAt\",\"updatedAt\") VALUES ($?,$?,$?,CAST($?::text AS \"public\".\"AssetIndexMode\"),$?,$?,$?,$?,$?) RETURNING \"public\".\"AssetIndexSettings\".\"id\"",
+  "sql:INSERT INTO \"public\".\"Category\" (\"id\",\"name\",\"description\",\"color\",\"createdAt\",\"updatedAt\",\"userId\",\"organizationId\") VALUES ($?,$?,$?,$?,$?,$?,$?,$?), ($?,$?,$?,$?,$?,$?,$?,$?), ($?,$?,$?,$?,$?,$?,$?,$?), ($?,$?,$?,$?,$?,$?,$?,$?), ($?,$?,$?,$?,$?,$?,$?,$?), ($?,$?,$?,$?,$?,$?,$?,$?), ($?,$?,$?,$?,$?,$?,$?,$?)",
+  "sql:INSERT INTO \"public\".\"Organization\" (\"id\",\"name\",\"type\",\"userId\",\"currency\",\"enabledSso\",\"selfServiceCanSeeCustody\",\"selfServiceCanSeeBookings\",\"baseUserCanSeeCustody\",\"baseUserCanSeeBookings\",\"barcodesEnabled\",\"usedBarcodeTrial\",\"auditsEnabled\",\"usedAuditTrial\",\"workspaceDisabled\",\"createdAt\",\"updatedAt\",\"hasSequentialIdsMigrated\",\"qrIdDisplayPreference\",\"showShelfBranding\") VALUES ($?,$?,CAST($?::text AS \"public\".\"OrganizationType\"),$?,CAST($?::text AS \"public\".\"Currency\"),$?,$?,$?,$?,$?,$?,$?,$?,$?,$?,$?,$?,$?,CAST($?::text AS \"public\".\"QrIdDisplayPreference\"),$?) RETURNING \"public\".\"Organization\".\"id\"",
+  "sql:INSERT INTO \"public\".\"TeamMember\" (\"id\",\"name\",\"organizationId\",\"userId\",\"createdAt\",\"updatedAt\") VALUES ($?,$?,$?,$?,$?,$?) RETURNING \"public\".\"TeamMember\".\"id\"",
+  "sql:INSERT INTO \"public\".\"User\" (\"id\",\"email\",\"username\",\"usedFreeTrial\",\"onboarded\",\"sso\",\"createdWithInvite\",\"skipSubscriptionCheck\",\"hasUnpaidInvoice\",\"warnForNoPaymentMethod\",\"createdAt\",\"updatedAt\") VALUES ($?,$?,$?,$?,$?,$?,$?,$?,$?,$?,$?,$?) RETURNING \"public\".\"User\".\"id\"",
+  "sql:INSERT INTO \"public\".\"_RoleToUser\" (\"B\",\"A\") VALUES ($?,$?) ON CONFLICT DO NOTHING",
+  "sql:ROLLBACK",
+  "sql:SELECT \"public\".\"Organization\".\"id\", \"public\".\"Organization\".\"name\", \"public\".\"Organization\".\"enabledSso\", \"public\".\"Organization\".\"ssoDetailsId\" FROM \"public\".\"Organization\" WHERE \"public\".\"Organization\".\"id\" IN ($?) OFFSET $?",
+  "sql:SELECT \"public\".\"Organization\".\"id\", \"public\".\"Organization\".\"userId\" FROM \"public\".\"Organization\" WHERE \"public\".\"Organization\".\"userId\" IN ($?) OFFSET $?",
+  "sql:SELECT \"public\".\"Role\".\"id\" FROM \"public\".\"Role\" WHERE (\"public\".\"Role\".\"name\" = CAST($?::text AS \"public\".\"Roles\") AND ?=?) OFFSET $?",
+  "sql:SELECT \"public\".\"User\".\"id\" FROM \"public\".\"User\" WHERE (\"public\".\"User\".\"id\" = $? AND ?=?) LIMIT $? OFFSET $?",
+  "sql:SELECT \"public\".\"User\".\"id\", \"public\".\"User\".\"email\", \"public\".\"User\".\"firstName\", \"public\".\"User\".\"lastName\", \"public\".\"User\".\"displayName\", \"public\".\"User\".\"sso\" FROM \"public\".\"User\" WHERE \"public\".\"User\".\"id\" = $? LIMIT $? OFFSET $?",
+  "sql:SELECT \"public\".\"User\".\"id\", \"public\".\"User\".\"email\", \"public\".\"User\".\"firstName\", \"public\".\"User\".\"lastName\", \"public\".\"User\".\"displayName\", \"public\".\"User\".\"sso\" FROM \"public\".\"User\" WHERE (\"public\".\"User\".\"id\" = $? AND ?=?) LIMIT $? OFFSET $?",
+  "sql:SELECT \"public\".\"UserOrganization\".\"id\", \"public\".\"UserOrganization\".\"roles\"::text[] FROM \"public\".\"UserOrganization\" WHERE ((\"public\".\"UserOrganization\".\"userId\" = $? AND \"public\".\"UserOrganization\".\"organizationId\" = $?) AND ?=?) LIMIT $? OFFSET $?",
+  "sql:SELECT \"public\".\"UserOrganization\".\"id\", \"public\".\"UserOrganization\".\"roles\"::text[], \"public\".\"UserOrganization\".\"organizationId\", \"public\".\"UserOrganization\".\"userId\" FROM \"public\".\"UserOrganization\" WHERE \"public\".\"UserOrganization\".\"userId\" IN ($?) OFFSET $?"
+ ],
+ "laneLabels": {
+  "package:service": {
+   "sub": "server"
+  }
+ },
+ "expand": [
+  "package:@prisma/client"
+ ]
+}

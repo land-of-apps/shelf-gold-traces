@@ -1,6 +1,33 @@
 # Shelf: The user who signed up and found nothing there
 
-    track          control, known defect, HEAD introduced it; replayed as if reviewing the PR
+<!-- cover:start -->
+## At a glance
+
+Shelf is an asset-tracking app with team workspaces. The change made account creation tolerate a second attempt for the same person: if the database says the account already exists, it looks the account up and returns it. For someone accepting an invitation, the step that rolled back was the one that made them a member of the inviting workspace, and the new path never writes it again. They sign in and belong to nothing. A second finding: the error class it checks for is imported from a different module than the one the server throws, so the new branch never matches in production. **Data integrity, access, SQL.** Control case: HEAD introduced the defect.
+
+![What goes wrong](diagrams/issue-flow.svg)
+
+## What the recordings show
+
+Every call, query and exception below is from the AppMap recordings committed in this folder. The boxes quote the source line behind each step. Drawn with the `appmap-diagram` skill from getappmap/skills; the notes behind them are in [`diagrams/`](diagrams/), so they can be drawn again.
+
+**First attempt, then a second for the same invited id** (HEAD `25afcc4ae`): the first `createUser` writes the account and its workspace membership (`createUserOrgAssociation`, `INSERT UserOrganization`). The second hits the unique constraint, the new branch looks the account up with `findUnique` and returns it, and no membership is written for the inviting workspace.
+
+![sequence-second-attempt](diagrams/sequence-second-attempt.png)
+
+## Reproduce it
+
+```sh
+./reproduce.sh            # rebuild both commits and compare the committed recordings
+RECORD=1 ./reproduce.sh   # also re-run the tests and re-record
+```
+
+Full requirements and steps: [Reproduce the review](#reproduce-the-review).
+
+---
+<!-- cover:end -->
+
+track          control, known defect, HEAD introduced it; replayed as if reviewing the PR
     upstream       Shelf-nu/shelf.nu
     what it is     Asset and inventory management for organisations
     stack          TypeScript, React Router (Remix), Hono, Prisma, PostgreSQL, Supabase auth

@@ -1,0 +1,77 @@
+{
+ "summary": "Shelf is an asset-tracking app with team workspaces. The change made account creation tolerate a second attempt for the same person: if the database says the account already exists, it looks the account up and returns it. For someone accepting an invitation, the step that rolled back was the one that made them a member of the inviting workspace, and the new path never writes it again. They sign in and belong to nothing. A second finding: the error class it checks for is imported from a different module than the one the server throws, so the new branch never matches in production. **Data integrity, access, SQL.** Control case: HEAD introduced the defect.",
+ "flow": {
+  "title": "What goes wrong on HEAD",
+  "steps": [
+   {
+    "title": "A person accepts an invitation to a workspace",
+    "sub": "createUser with the inviting organizationId"
+   },
+   {
+    "title": "Their account already exists",
+    "sub": "INSERT User fails: unique constraint (P2002)"
+   },
+   {
+    "title": "The new branch returns the existing account",
+    "sub": "findUnique: no partial state to reconcile, says the comment",
+    "tone": "bad"
+   },
+   {
+    "title": "The workspace membership is never written",
+    "sub": "createUserOrgAssociation does not run",
+    "tone": "bad"
+   }
+  ],
+  "looks": {
+   "title": "What the person sees",
+   "value": "Signed in",
+   "sub": "Account accepted",
+   "tone": "good"
+  },
+  "actual": {
+   "title": "Actual outcome",
+   "value": "No workspace",
+   "sub": "They are a member of nothing",
+   "tone": "bad"
+  },
+  "caption": "From the supplementary recording on HEAD 25afcc4ae, made with the error class aliased so the new branch runs (see the review's finding 1)."
+ },
+ "diagrams": [
+  {
+   "name": "sequence-second-attempt",
+   "trace": "files/head/apps/webapp/gold_traces/supplementary/appmaps/creating_an_account_a_second_time_for_an_id_invited_to_a_workspace_returns_it_as_a_member_of_that_workspace.appmap.json",
+   "caption": "**First attempt, then a second for the same invited id** (HEAD `25afcc4ae`): the first `createUser` writes the account and its workspace membership (`createUserOrgAssociation`, `INSERT UserOrganization`). The second hits the unique constraint, the new branch looks the account up with `findUnique` and returns it, and no membership is written for the inviting workspace.",
+   "notes": {
+    "keep": [
+     "createUser#1",
+     "createUserOrgAssociation#1",
+     "upsert#1",
+     "createUser#2",
+     "create#2",
+     "findUnique#1",
+     "sql:insert into \"public\".\"userorganization\""
+    ],
+    "title": "Creating the same invited account twice (HEAD 25afcc4ae)",
+    "subtitle": "The repeat returns the account without the workspace membership.",
+    "pageTitle": "Creating the same invited account twice ",
+    "setup": false,
+    "notes": [
+     {
+      "kind": "ok",
+      "lines": [
+       "First attempt: membership written"
+      ],
+      "after": "createUserOrgAssociation#1"
+     },
+     {
+      "kind": "error",
+      "lines": [
+       "Repeat: account returned, no membership"
+      ],
+      "after": "findUnique#1"
+     }
+    ]
+   }
+  }
+ ]
+}

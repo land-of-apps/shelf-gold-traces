@@ -1,0 +1,36 @@
+{
+ "title": "What goes wrong on HEAD",
+ "steps": [
+  {
+   "title": "A person accepts an invitation to a workspace",
+   "sub": "createUser with the inviting organizationId"
+  },
+  {
+   "title": "Their account already exists",
+   "sub": "INSERT User fails: unique constraint (P2002)"
+  },
+  {
+   "title": "The new branch returns the existing account",
+   "sub": "findUnique: no partial state to reconcile, says the comment",
+   "tone": "bad"
+  },
+  {
+   "title": "The workspace membership is never written",
+   "sub": "createUserOrgAssociation does not run",
+   "tone": "bad"
+  }
+ ],
+ "looks": {
+  "title": "What the person sees",
+  "value": "Signed in",
+  "sub": "Account accepted",
+  "tone": "good"
+ },
+ "actual": {
+  "title": "Actual outcome",
+  "value": "No workspace",
+  "sub": "They are a member of nothing",
+  "tone": "bad"
+ },
+ "caption": "From the supplementary recording on HEAD 25afcc4ae, made with the error class aliased so the new branch runs (see the review's finding 1)."
+}
